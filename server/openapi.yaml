@@ -1,0 +1,409 @@
+openapi: 3.0.3
+info:
+  title: HuellaCero Food API
+  version: 1.0.0
+  description: |
+    API REST para el rescate de alimentos excedentes. Los importes se expresan en céntimos de sol
+    (1100 = S/ 11.00) para evitar errores de redondeo.
+
+    Identificación simulada para este incremento:
+    - `X-Usuario-Id`: identifica al consumidor en pedidos y favoritos.
+    - `X-Local-Id`: identifica al comercio que publica, edita o elimina productos.
+    En el MVP ambas cabeceras se reemplazan por un token de autenticación (RNF-02).
+
+    Todas las respuestas de error usan el esquema `Error`.
+servers:
+  - url: http://localhost:8080/api/v1
+    description: Servidor local
+  - url: http://10.0.2.2:8080/api/v1
+    description: Servidor local visto desde el emulador de Android
+tags:
+  - name: Referencias
+  - name: Locales
+  - name: Productos
+  - name: Pedidos
+  - name: Favoritos
+
+paths:
+  /salud:
+    get:
+      tags: [Referencias]
+      summary: Estado del servicio
+      responses:
+        '200':
+          description: Servicio disponible
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  estado: { type: string, example: ok }
+                  version: { type: string, example: 1.0.0 }
+                  hora: { type: string, format: date-time }
+
+  /catalogos:
+    get:
+      tags: [Referencias]
+      summary: Categorías, dietas y descuento mínimo vigentes
+      responses:
+        '200':
+          description: Valores de referencia
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  categorias: { type: array, items: { type: string } }
+                  dietas: { type: array, items: { type: string } }
+                  descuentoMinimoPorcentaje: { type: integer, example: 40 }
+
+  /locales:
+    get:
+      tags: [Locales]
+      summary: Lista los comercios aliados
+      responses:
+        '200':
+          description: Lista de locales
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/Local' } }
+
+  /locales/{id}:
+    get:
+      tags: [Locales]
+      summary: Detalle de un local
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      responses:
+        '200':
+          description: Local
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Local' }
+        '404': { $ref: '#/components/responses/NoEncontrado' }
+
+  /locales/{id}/productos:
+    get:
+      tags: [Locales]
+      summary: Productos activos del comercio, incluidos los agotados (panel del comercio)
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      responses:
+        '200':
+          description: Productos del local
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/Producto' } }
+        '404': { $ref: '#/components/responses/NoEncontrado' }
+
+  /productos:
+    get:
+      tags: [Productos]
+      summary: Catálogo paginado (solo productos activos con stock)
+      parameters:
+        - { name: categoria, in: query, schema: { type: string } }
+        - { name: dieta, in: query, schema: { type: string, enum: [Vegano, Vegetariano, Omnívoro] } }
+        - { name: localId, in: query, schema: { type: integer } }
+        - { name: q, in: query, description: Texto contenido en el nombre, schema: { type: string } }
+        - { name: pagina, in: query, schema: { type: integer, minimum: 1, default: 1 } }
+        - { name: tamano, in: query, schema: { type: integer, minimum: 1, maximum: 50, default: 20 } }
+      responses:
+        '200':
+          description: Página de productos
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PaginaProductos' }
+        '400': { $ref: '#/components/responses/Validacion' }
+    post:
+      tags: [Productos]
+      summary: Publica un excedente (comercio)
+      parameters: [{ $ref: '#/components/parameters/LocalId' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ProductoEntrada' }
+      responses:
+        '201':
+          description: Producto creado
+          headers:
+            Location: { schema: { type: string }, description: Ruta del nuevo producto }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Producto' }
+        '400': { $ref: '#/components/responses/Validacion' }
+        '401': { $ref: '#/components/responses/NoAutenticado' }
+        '403': { $ref: '#/components/responses/Prohibido' }
+        '422': { $ref: '#/components/responses/ReglaNegocio' }
+
+  /productos/{id}:
+    parameters: [{ $ref: '#/components/parameters/Id' }]
+    get:
+      tags: [Productos]
+      summary: Detalle de un producto
+      responses:
+        '200':
+          description: Producto
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Producto' }
+        '404': { $ref: '#/components/responses/NoEncontrado' }
+    put:
+      tags: [Productos]
+      summary: Actualiza un producto propio (comercio). Permite stock 0.
+      parameters: [{ $ref: '#/components/parameters/LocalId' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ProductoEntrada' }
+      responses:
+        '200':
+          description: Producto actualizado
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Producto' }
+        '400': { $ref: '#/components/responses/Validacion' }
+        '401': { $ref: '#/components/responses/NoAutenticado' }
+        '403': { $ref: '#/components/responses/Prohibido' }
+        '404': { $ref: '#/components/responses/NoEncontrado' }
+        '422': { $ref: '#/components/responses/ReglaNegocio' }
+    delete:
+      tags: [Productos]
+      summary: Retira un producto propio (baja lógica)
+      parameters: [{ $ref: '#/components/parameters/LocalId' }]
+      responses:
+        '204': { description: Producto retirado }
+        '401': { $ref: '#/components/responses/NoAutenticado' }
+        '403': { $ref: '#/components/responses/Prohibido' }
+        '404': { $ref: '#/components/responses/NoEncontrado' }
+        '409': { $ref: '#/components/responses/Conflicto' }
+
+  /pedidos:
+    get:
+      tags: [Pedidos]
+      summary: Pedidos del usuario
+      parameters: [{ $ref: '#/components/parameters/UsuarioId' }]
+      responses:
+        '200':
+          description: Lista de pedidos
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/Pedido' } }
+        '401': { $ref: '#/components/responses/NoAutenticado' }
+    post:
+      tags: [Pedidos]
+      summary: Reserva un producto y descuenta el stock
+      parameters: [{ $ref: '#/components/parameters/UsuarioId' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - type: object
+                  required: [productoId]
+                  properties:
+                    productoId: { type: integer, example: 1 }
+                - $ref: '#/components/schemas/PedidoEntrada'
+      responses:
+        '201':
+          description: Pedido reservado
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Pedido' }
+        '400': { $ref: '#/components/responses/Validacion' }
+        '401': { $ref: '#/components/responses/NoAutenticado' }
+        '404': { $ref: '#/components/responses/NoEncontrado' }
+        '409': { $ref: '#/components/responses/Conflicto' }
+
+  /pedidos/{id}:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+      - $ref: '#/components/parameters/UsuarioId'
+    get:
+      tags: [Pedidos]
+      summary: Detalle de un pedido propio
+      responses:
+        '200':
+          description: Pedido
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Pedido' }
+        '404': { $ref: '#/components/responses/NoEncontrado' }
+    put:
+      tags: [Pedidos]
+      summary: Modifica cantidad, entrega o comentario de un pedido reservado
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/PedidoEntrada' }
+      responses:
+        '200':
+          description: Pedido actualizado
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Pedido' }
+        '400': { $ref: '#/components/responses/Validacion' }
+        '404': { $ref: '#/components/responses/NoEncontrado' }
+        '409': { $ref: '#/components/responses/Conflicto' }
+    delete:
+      tags: [Pedidos]
+      summary: Cancela el pedido y devuelve las unidades al stock
+      responses:
+        '204': { description: Pedido cancelado }
+        '404': { $ref: '#/components/responses/NoEncontrado' }
+        '409': { $ref: '#/components/responses/Conflicto' }
+
+  /favoritos:
+    get:
+      tags: [Favoritos]
+      summary: Locales favoritos del usuario
+      parameters: [{ $ref: '#/components/parameters/UsuarioId' }]
+      responses:
+        '200':
+          description: Lista de locales
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/Local' } }
+        '401': { $ref: '#/components/responses/NoAutenticado' }
+
+  /favoritos/{localId}:
+    parameters:
+      - { name: localId, in: path, required: true, schema: { type: integer } }
+      - $ref: '#/components/parameters/UsuarioId'
+    put:
+      tags: [Favoritos]
+      summary: Marca un local como favorito (idempotente)
+      responses:
+        '204': { description: Guardado }
+        '404': { $ref: '#/components/responses/NoEncontrado' }
+    delete:
+      tags: [Favoritos]
+      summary: Quita un local de favoritos (idempotente)
+      responses:
+        '204': { description: Quitado }
+
+components:
+  parameters:
+    Id: { name: id, in: path, required: true, schema: { type: integer, minimum: 1 } }
+    UsuarioId: { name: X-Usuario-Id, in: header, required: true, schema: { type: string, maxLength: 64 } }
+    LocalId: { name: X-Local-Id, in: header, required: true, schema: { type: integer } }
+
+  schemas:
+    Local:
+      type: object
+      properties:
+        id: { type: integer, example: 1 }
+        nombre: { type: string, example: Panadería El Trigal }
+        direccion: { type: string, example: 'Av. España 850, Trujillo' }
+        horario: { type: string, example: '11:00 a. m. a 9:00 p. m.' }
+        categoria: { type: string, example: Panadería }
+        latitud: { type: number, example: -8.1116 }
+        longitud: { type: number, example: -79.0288 }
+        productosActivos: { type: integer, example: 3, description: 'Solo en /locales y /locales/{id}' }
+
+    ProductoEntrada:
+      type: object
+      required: [nombre, categoria, dieta, precioOriginalCentimos, precioFinalCentimos, stock, pesoGramos]
+      properties:
+        nombre: { type: string, minLength: 3, maxLength: 80 }
+        descripcion: { type: string, maxLength: 280 }
+        categoria: { type: string, enum: [Panadería, Comida preparada, Postres, Bebidas, Frutas y verduras] }
+        dieta: { type: string, enum: [Vegano, Vegetariano, Omnívoro] }
+        precioOriginalCentimos: { type: integer, minimum: 100, maximum: 100000, example: 2000 }
+        precioFinalCentimos:
+          type: integer
+          minimum: 50
+          maximum: 100000
+          example: 1100
+          description: Debe representar un descuento de al menos 40 % (422 DESCUENTO_INSUFICIENTE).
+        stock: { type: integer, minimum: 0, maximum: 999, description: Mínimo 1 al crear }
+        pesoGramos: { type: integer, minimum: 1, maximum: 20000 }
+
+    Producto:
+      allOf:
+        - $ref: '#/components/schemas/ProductoEntrada'
+        - type: object
+          properties:
+            id: { type: integer }
+            localId: { type: integer }
+            localNombre: { type: string }
+            descuentoPorcentaje: { type: integer, example: 45 }
+            creadoEn: { type: string, format: date-time }
+            actualizadoEn: { type: string, format: date-time }
+
+    PaginaProductos:
+      type: object
+      properties:
+        items: { type: array, items: { $ref: '#/components/schemas/Producto' } }
+        pagina: { type: integer }
+        tamano: { type: integer }
+        total: { type: integer }
+        totalPaginas: { type: integer }
+
+    PedidoEntrada:
+      type: object
+      required: [cantidad, tipoEntrega]
+      properties:
+        cantidad: { type: integer, minimum: 1, maximum: 10 }
+        tipoEntrega: { type: string, enum: [RECOJO, DELIVERY] }
+        direccionEntrega: { type: string, minLength: 5, maxLength: 150, description: Obligatoria para DELIVERY }
+        comentario: { type: string, maxLength: 200 }
+
+    Pedido:
+      type: object
+      properties:
+        id: { type: integer }
+        productoId: { type: integer }
+        productoNombre: { type: string }
+        localId: { type: integer }
+        localNombre: { type: string }
+        cantidad: { type: integer }
+        precioUnitarioCentimos: { type: integer }
+        totalCentimos: { type: integer }
+        tipoEntrega: { type: string, enum: [RECOJO, DELIVERY] }
+        direccionEntrega: { type: string, nullable: true }
+        comentario: { type: string }
+        estado: { type: string, enum: [RESERVADO, COMPLETADO, CANCELADO] }
+        creadoEn: { type: string, format: date-time }
+        actualizadoEn: { type: string, format: date-time }
+
+    Error:
+      type: object
+      properties:
+        error:
+          type: object
+          required: [codigo, mensaje]
+          properties:
+            codigo:
+              type: string
+              example: DESCUENTO_INSUFICIENTE
+              description: |
+                VALIDACION, NO_AUTENTICADO, PROHIBIDO, NO_ENCONTRADO, STOCK_INSUFICIENTE,
+                PEDIDO_NO_EDITABLE, PEDIDO_NO_CANCELABLE, PRODUCTO_CON_RESERVAS,
+                PRECIO_INVALIDO, DESCUENTO_INSUFICIENTE, ERROR_INTERNO
+            mensaje: { type: string }
+            campos:
+              type: object
+              additionalProperties: { type: string }
+              description: Mensaje por campo inválido
+
+  responses:
+    Validacion:
+      description: Datos incompletos o con formato inválido
+      content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
+    NoAutenticado:
+      description: Falta la cabecera de identificación
+      content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
+    Prohibido:
+      description: El comercio no puede operar sobre ese recurso
+      content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
+    NoEncontrado:
+      description: El recurso no existe o no pertenece al usuario
+      content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
+    Conflicto:
+      description: El estado actual impide la operación (stock, estado del pedido, reservas)
+      content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
+    ReglaNegocio:
+      description: Se incumple una regla de negocio (descuento mínimo, precio final)
+      content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }

@@ -1,0 +1,22 @@
+{
+  "name": "huellacero-api",
+  "version": "1.0.0",
+  "description": "API REST de HuellaCero Food (Node.js + Express + SQLite)",
+  "main": "src/index.js",
+  "scripts": {
+    "start": "node --disable-warning=ExperimentalWarning src/index.js",
+    "test": "node --disable-warning=ExperimentalWarning --test test/*.test.js"
+  },
+  "license": "UNLICENSED",
+  "dependencies": {
+    "express": "^4.22.3",
+    "firebase-admin": "^14.5.0"
+  },
+  "devDependencies": {
+    "supertest": "^7.3.1"
+  },
+  "private": true,
+  "engines": {
+    "node": ">=22.5"
+  }
+}

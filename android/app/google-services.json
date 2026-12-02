@@ -1,0 +1,48 @@
+{
+  "project_info": {
+    "project_number": "606145415229",
+    "project_id": "huellacero-food",
+    "storage_bucket": "huellacero-food.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:606145415229:android:73fa8550c588efae270254",
+        "android_client_info": {
+          "package_name": "pe.edu.upn.huella_t3"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDMFxnP8XTGt-DbMVQDcE2ogUkpNnZ4g-M"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    },
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:606145415229:android:7a53aa199fa82167270254",
+        "android_client_info": {
+          "package_name": "pe.edu.upn.huellacero"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDMFxnP8XTGt-DbMVQDcE2ogUkpNnZ4g-M"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
